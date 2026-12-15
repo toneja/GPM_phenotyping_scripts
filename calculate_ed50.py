@@ -97,7 +97,8 @@ def plot_curve(index, plate, concentrations, germination_rates, popt, pcov, colo
         color=colors[timepoint] if (index >= 0 and color) else "black",
         label=f"ED$_{{50}}$ = {ed50} ± {ed50_SE}",
     )
-    # keep the y-axis scale consistent
+    # keep the axes scales consistent
+    plt.xlim((0, 650))  # this may be set too high
     plt.ylim((0, 100))
     # add R-squared value to the legend
     plt.plot([], [], "", label=f"R$^2$ = {r2}", linestyle="None", marker="")
