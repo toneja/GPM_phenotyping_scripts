@@ -141,58 +141,35 @@ def calculate_ed50(isolates, plates, show_plot=False):
         # Take the average of the controls
         controls = data[data["Treatment"].str.contains("Control")]
         control_avg = sum(controls["48hr %"].values) / len(controls)
-        # Extract dose and response data
-        data = data[data["Treatment"].str.contains("Speed|J/m2|Control", na=False)]
-        data["Concentration"] = pd.Series()
-        for _, row in data.iterrows():
-            if row["Treatment"] == "Control":
-                data["Concentration"] = pd.concat(
-                    [data["Concentration"], pd.Series([0])], ignore_index=True
-                )
-            else:
-                data["Concentration"] = pd.concat(
-                    [
-                        data["Concentration"],
-                        pd.Series(
-                            [
-                                int(
-                                    re.compile(r"(\d+)")
-                                    .search(row["Treatment"])
-                                    .group(1)
-                                )
-                            ]
-                        ),
-                    ],
-                    ignore_index=True,
-                )
-        concentrations = data["Concentration"].values.astype(float)
-        germination_rates = data["48hr %"].values.astype(float)
-        # Normalize germination rates relative to the controls
-        for i, n in enumerate(germination_rates):
-            germination_rates[i] = min(round(n / control_avg * 100, 2), 100)
-        # Use mean germination values
-        size = int(len(germination_rates) / len(set(concentrations)))
-        germination_rates = [
-            sum(germination_rates[i : i + size]) / size
-            for i in range(0, len(germination_rates), size)
-        ]
-        # get unique concentrations
-        concentrations = np.unique(concentrations)
-        # sort the data back into its original order
-        concentrations = np.concatenate((concentrations[1:], concentrations[:1]))
-        concentrations = concentrations[::-1]
-        # calculate standard deviations for each dose - re-sort values after
-        std_df = data.groupby("Concentration").agg(std=("48hr %", "std")).reset_index()
-        sigma = std_df["std"].values.astype(float)
-        sigma = np.concatenate((sigma[1:], sigma[:1]))
-        sigma = sigma[::-1]
+        # Keep control and dose rows. Each dose is a contiguous block of
+        # replicates (controls first), so the block size is the control count.
+        data = data[data["Treatment"].str.contains("J/m2|Control", na=False)]
+        reps = len(controls)
+        doses = (
+            data["Treatment"]
+            .str.extract(r"(\d+)", expand=False)
+            .fillna(0)
+            .astype(float)
+            .to_numpy()
+        )
+        response = data["48hr %"].astype(float).to_numpy()
+        if len(response) % reps:
+            raise ValueError(
+                f"{len(response)} rows is not a multiple of {reps} replicates"
+            )
+        # Normalize each replicate to the control mean, capped at 100%
+        norm = np.minimum(response / control_avg * 100, 100).reshape(-1, reps)
+        # Mean and SD per dose
+        germination_rates = norm.mean(axis=1)
+        sigma = norm.std(axis=1, ddof=1)
+        concentrations = doses[::reps]
         # Fit the curve and generate ED50
         initial_guess = [
             np.median(concentrations),
-            -1,
+            1,
         ]
         bounds = (
-            [min(concentrations), -np.inf],
+            [min(concentrations), 0],
             [max(concentrations) * 10, 10],
         )
         popt, pcov = curve_fit(  # pylint: disable=unbalanced-tuple-unpacking
