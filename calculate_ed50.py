@@ -33,11 +33,9 @@ from scipy.optimize import curve_fit
 from sklearn.metrics import r2_score
 
 
-def logistic_4pl(x, bottom, top, ed50, hill_slope):
+def logistic_2pl(x, ed50, hill_slope):
     """docstring goes here"""
-    return bottom + (top - bottom) / (
-        1 + np.exp(hill_slope * (np.log(x) - np.log(ed50)))
-    )
+    return 100.0 / (1.0 + (x / ed50) ** hill_slope)
 
 
 def extract_timepoint(plate):
@@ -49,15 +47,15 @@ def extract_timepoint(plate):
 def plot_curve(index, plate, concentrations, germination_rates, popt, pcov, color=True):
     """docstring goes here"""
     # Calculate ED50
-    ed50 = int(round(popt[2], 0))
+    ed50 = int(round(popt[0], 0))
     # Calculate standard error for ED50
-    ed50_SE = int(round(np.sqrt(np.diag(pcov))[2], 0))
+    ed50_SE = int(round(np.sqrt(np.diag(pcov))[0], 0))
     # Calculate R-squared
-    fitted = logistic_4pl(concentrations, *popt)
+    fitted = logistic_2pl(concentrations, *popt)
     r2 = round(r2_score(germination_rates, fitted), 5)
     # Plot the DRC
     x_vals = np.linspace(min(concentrations), max(concentrations), 100)
-    y_vals = logistic_4pl(x_vals, *popt)
+    y_vals = logistic_2pl(x_vals, *popt)
     if index <= 0:
         plt.figure(figsize=(10, 6))
     colors = {
@@ -190,17 +188,15 @@ def calculate_ed50(isolates, plates, show_plot=False):
         sigma = sigma[::-1]
         # Fit the curve and generate ED50
         initial_guess = [
-            min(germination_rates),
-            max(germination_rates),
             np.median(concentrations),
             -1,
         ]
         bounds = (
-            [0, 0, min(concentrations), -np.inf],
-            [100, 100, max(concentrations) * 10, 10],
+            [min(concentrations), -np.inf],
+            [max(concentrations) * 10, 10],
         )
         popt, pcov = curve_fit(  # pylint: disable=unbalanced-tuple-unpacking
-            logistic_4pl,
+            logistic_2pl,
             concentrations,
             germination_rates,
             p0=initial_guess,
