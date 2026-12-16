@@ -29,12 +29,40 @@ do
 	fi
 done
 
-# install Fiji - ImageJ has too many quirks on MacOS
-URL="https://downloads.imagej.net/fiji/stable/fiji-stable-macosx-jdk.zip"
-curl -o fiji.zip "$URL"
-unzip fiji.zip
-rm fiji.zip
-mv Fiji.app /Applications
-xattr -dr com.apple.quarantine /Applications/Fiji.app
+# Install standalone ImageJ
+ARCH=$(uname -m)
+
+if [ "$ARCH" = "arm64" ]; then
+    URL="https://wsr.imagej.net/distros/osx/ij154-osx-arm-java13.zip"
+elif [ "$ARCH" = "x86_64" ]; then
+    URL="https://wsr.imagej.net/distros/osx/ij154-osx-java8.zip"
+else
+    echo "Unsupported Mac architecture: $ARCH"
+    exit 1
+fi
+
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+echo "Downloading ImageJ..."
+curl -fL "$URL" -o "$TMP_DIR/imagej.zip" || exit 1
+
+echo "Extracting ImageJ..."
+unzip -q "$TMP_DIR/imagej.zip" -d "$TMP_DIR"
+
+APP_SOURCE=$(find "$TMP_DIR" -maxdepth 3 -name "ImageJ.app" -type d -print -quit)
+
+if [ -z "$APP_SOURCE" ]; then
+    echo "Unable to locate ImageJ.app in downloaded archive."
+    exit 1
+fi
+
+mkdir -p "$HOME/Applications"
+
+echo "Installing ImageJ..."
+rm -rf "$HOME/Applications/ImageJ.app"
+ditto "$APP_SOURCE" "$HOME/Applications/ImageJ.app"
+
+echo "ImageJ installed successfully."
 
 mkdir -p ../"ECHO Images" ../results ../ImageJ/GPM/images ../ImageJ/GPM/results

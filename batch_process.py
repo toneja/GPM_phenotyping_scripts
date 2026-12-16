@@ -44,6 +44,47 @@ import convert_timings
 import format_workbook
 
 
+def get_imagej_command():
+    """Return the ImageJ executable for the current operating system."""
+    system = platform.system()
+    # The Windows installation is bundled with the project.
+    if system == "Windows":
+        executable = os.path.join("ImageJ", "ImageJ.exe")
+        if os.path.isfile(executable):
+            return executable
+        raise FileNotFoundError(f"ImageJ executable not found: {executable}")
+    # On macOS, allow the user to specify the ImageJ executable or .app bundle.
+    imagej_path = os.environ.get("IMAGEJ_PATH")
+    candidates = []
+    if imagej_path:
+        imagej_path = os.path.expanduser(imagej_path)
+        if imagej_path.endswith(".app") or os.path.isdir(imagej_path):
+            candidates.append(
+                os.path.join(imagej_path, "Contents", "MacOS", "ImageJ-macosx")
+            )
+        else:
+            candidates.append(imagej_path)
+    # Common locations for the standalone ImageJ application (not Fiji).
+    candidates.extend(
+        [
+            os.path.join("ImageJ", "ImageJ.app", "Contents", "MacOS", "ImageJ-macosx"),
+            "/Applications/ImageJ.app/Contents/MacOS/ImageJ-macosx",
+            os.path.expanduser(
+                "~/Applications/ImageJ.app/Contents/MacOS/ImageJ-macosx"
+            ),
+        ]
+    )
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    searched = "\n".join(candidates)
+    raise FileNotFoundError(
+        "Could not locate the ImageJ executable. Searched:\n"
+        f"{searched}\n\n"
+        "Set IMAGEJ_PATH to the ImageJ.app bundle or its ImageJ-macosx executable."
+    )
+
+
 def batch_process(image_folder="ECHO Images", prompt=True):
     """Analyze all the images found in "ECHO Images" subdirectories."""
     # Start the timer
@@ -84,22 +125,24 @@ def batch_process(image_folder="ECHO Images", prompt=True):
                         )
 
             # Execute the ImageJ macro for the current folder
-            imagej_bin = (
-                "/Applications/Fiji.app/Contents/MacOS/ImageJ-macosx"
-                if platform.system() == "Darwin"
-                else "./ImageJ/ImageJ.exe"
-            )
+            # Do not capture output: ImageJ's GUI and console remain visible.
             command = [
-                imagej_bin,
+                get_imagej_command(),
                 "-macro",
-                "ImageJ/GPM/BatchProcess.ijm",
-                current_folder,
+                os.path.abspath("ImageJ/GPM/BatchProcess.ijm"),
+                os.path.abspath(current_folder),
             ]
 
             try:
-                subprocess.run(command, capture_output=True, text=True, check=True)
+                subprocess.run(command, check=True)
             except subprocess.CalledProcessError as exception:
-                print(f"Error executing the macro: {exception}")
+                print(
+                    f"Error executing the ImageJ macro (exit code {exception.returncode})."
+                )
+                continue
+            except FileNotFoundError as exception:
+                print(f"Unable to start ImageJ: {exception}")
+                return
 
             # Relocate output files into their respective release folders
             for file in os.listdir("ImageJ/GPM/images"):
