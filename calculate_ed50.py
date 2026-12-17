@@ -69,15 +69,15 @@ def plot_curve(
     y_se = np.sqrt(np.einsum("ij,jk,ik->i", grad, pcov, grad))
     if index <= 0:
         plt.figure(figsize=(10, 6))
-    colors = {
-        0: "blue",
-        1: "orange",
-        4: "green",
-        6: "red",
-        7.5: "purple",
-        9: "brown",
-        23: "pink",
-    }
+    colors = [
+        "blue",
+        "orange",
+        "green",
+        "red",
+        "purple",
+        "brown",
+        "pink",
+    ]
     line_styles = ["-", "--", "-.", ":"]
     markers = ["o", "^", "s", "X"]
     # extract timepoint from plate ID string
@@ -91,7 +91,7 @@ def plot_curve(
         label="Data"
         if index < 0
         else f"{timepoint}hr ({plate.split('-')[0]} - {plate.split('-')[1]})",
-        color=colors[timepoint] if (index >= 0 and color) else "black",
+        color=colors[index] if (index >= 0 and color) else "black",
         marker=markers[index if (index >= 0 and not color) else 0],
         edgecolors="black",
     )
@@ -109,21 +109,21 @@ def plot_curve(
         x_vals,
         y_vals,
         label="Fitted Curve",
-        color=colors[timepoint] if (index >= 0 and color) else "black",
+        color=colors[index] if (index >= 0 and color) else "black",
         linestyle=line_styles[index if (index >= 0 and not color) else 0],
     )
     plt.fill_between(
         x_vals,
         y_vals - y_se,
         y_vals + y_se,
-        color=colors[timepoint] if (index >= 0 and color) else "black",
+        color=colors[index] if (index >= 0 and color) else "black",
         alpha=0.2,
         label="Fitted Curve ± SE",
     )
     plt.axvline(
         ed50,
         linestyle=line_styles[index if (index >= 0 and not color) else 1],
-        color=colors[timepoint] if (index >= 0 and color) else "black",
+        color=colors[index] if (index >= 0 and color) else "black",
         label=f"ED$_{{50}}$ = {ed50} ± {ed50_SE}",
     )
     # keep the axes scales consistent
