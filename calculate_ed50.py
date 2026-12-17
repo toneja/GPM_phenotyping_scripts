@@ -45,7 +45,15 @@ def extract_timepoint(plate):
 
 
 def plot_curve(
-    index, plate, concentrations, germination_rates, popt, pcov, color=True, yerr=None
+    index,
+    plate,
+    concentrations,
+    germination_rates,
+    popt,
+    pcov,
+    color=True,
+    yerr=None,
+    replicates=None,
 ):
     """docstring goes here"""
     # Calculate ED50
@@ -95,6 +103,18 @@ def plot_curve(
         marker=markers[index if (index >= 0 and not color) else 0],
         edgecolors="black",
     )
+    run_color = colors[index] if (index >= 0 and color) else "black"
+    if replicates is not None:
+        # Individual replicates, faint, behind the dose means
+        plt.scatter(
+            np.repeat(concentrations, replicates.shape[1]),
+            replicates.ravel(),
+            s=12,
+            color=run_color,
+            alpha=0.3,
+            edgecolors="none",
+            zorder=1,
+        )
     if yerr is not None:
         # Standard error of each dose mean
         plt.errorbar(
@@ -125,6 +145,17 @@ def plot_curve(
         linestyle=line_styles[index if (index >= 0 and not color) else 1],
         color=colors[index] if (index >= 0 and color) else "black",
         label=f"ED$_{{50}}$ = {ed50} ± {ed50_SE}",
+    )
+    # ED50 interval at 50% germination, centred on the vertical line
+    ed50_raw = popt[0]
+    ed50_se_raw = np.sqrt(pcov[0, 0])
+    plt.hlines(
+        50,
+        ed50_raw - ed50_se_raw,
+        ed50_raw + ed50_se_raw,
+        color=run_color,
+        linewidth=2,
+        zorder=3,
     )
     # keep the axes scales consistent
     plt.xlim((0, 650))  # this may be set too high
@@ -216,6 +247,7 @@ def calculate_ed50(isolates, plates, show_plot=False):
             popt,
             pcov,
             yerr=sigma / np.sqrt(reps),
+            replicates=norm,
         )
         print(f"Estimated UV-C ED50: {isolate}, {plate}: {ed50} ± {ed50_SE} J/m^2")
         # add the ED50 to tracking spreadsheet
