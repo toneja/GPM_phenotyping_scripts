@@ -44,7 +44,9 @@ def extract_timepoint(plate):
     return float(matches.group(1)) if matches else 1.0
 
 
-def plot_curve(index, plate, concentrations, germination_rates, popt, pcov, color=True):
+def plot_curve(
+    index, plate, concentrations, germination_rates, popt, pcov, color=True, yerr=None
+):
     """docstring goes here"""
     # Calculate ED50
     ed50 = int(round(popt[0], 0))
@@ -56,6 +58,15 @@ def plot_curve(index, plate, concentrations, germination_rates, popt, pcov, colo
     # Plot the DRC
     x_vals = np.linspace(min(concentrations), max(concentrations), 100)
     y_vals = logistic_2pl(x_vals, *popt)
+    # Standard error of the fitted curve (delta method, from the fit covariance)
+    eps = 1e-6
+    grad = np.column_stack(
+        [
+            (logistic_2pl(x_vals, popt[0] + eps, popt[1]) - y_vals) / eps,
+            (logistic_2pl(x_vals, popt[0], popt[1] + eps) - y_vals) / eps,
+        ]
+    )
+    y_se = np.sqrt(np.einsum("ij,jk,ik->i", grad, pcov, grad))
     if index <= 0:
         plt.figure(figsize=(10, 6))
     colors = {
@@ -84,12 +95,30 @@ def plot_curve(index, plate, concentrations, germination_rates, popt, pcov, colo
         marker=markers[index if (index >= 0 and not color) else 0],
         edgecolors="black",
     )
+    if yerr is not None:
+        # Standard error of each dose mean
+        plt.errorbar(
+            concentrations,
+            germination_rates,
+            yerr=yerr,
+            fmt="none",
+            ecolor="black",
+            capsize=3,
+        )
     plt.plot(
         x_vals,
         y_vals,
         label="Fitted Curve",
         color=colors[timepoint] if (index >= 0 and color) else "black",
         linestyle=line_styles[index if (index >= 0 and not color) else 0],
+    )
+    plt.fill_between(
+        x_vals,
+        y_vals - y_se,
+        y_vals + y_se,
+        color=colors[timepoint] if (index >= 0 and color) else "black",
+        alpha=0.2,
+        label="Fitted Curve ± SE",
     )
     plt.axvline(
         ed50,
@@ -158,10 +187,10 @@ def calculate_ed50(isolates, plates, show_plot=False):
             raise ValueError(
                 f"{len(response)} rows is not a multiple of {reps} replicates"
             )
-        # Normalize each replicate to the control mean, capped at 100%
-        norm = np.minimum(response / control_avg * 100, 100).reshape(-1, reps)
-        # Mean and SD per dose
-        germination_rates = norm.mean(axis=1)
+        # Normalize each replicate to the control mean
+        norm = (response / control_avg * 100).reshape(-1, reps)
+        # Mean per dose, capped at 100%; SD from the uncapped replicates
+        germination_rates = np.minimum(norm.mean(axis=1), 100)
         sigma = norm.std(axis=1, ddof=1)
         concentrations = doses[::reps]
         # Fit the curve and generate ED50
@@ -169,24 +198,24 @@ def calculate_ed50(isolates, plates, show_plot=False):
             np.median(concentrations),
             1,
         ]
-        bounds = (
-            [min(concentrations), 0],
-            [max(concentrations) * 10, 10],
-        )
         popt, pcov = curve_fit(  # pylint: disable=unbalanced-tuple-unpacking
             logistic_2pl,
             concentrations,
             germination_rates,
             p0=initial_guess,
             maxfev=10000,
-            bounds=bounds,
-            sigma=sigma,
         )
         # Handle plotting of a single assay run
         if len(isolates) == 1:
             index = -1
         ed50, ed50_SE, r2 = plot_curve(
-            index, plate, concentrations, germination_rates, popt, pcov
+            index,
+            plate,
+            concentrations,
+            germination_rates,
+            popt,
+            pcov,
+            yerr=sigma / np.sqrt(reps),
         )
         print(f"Estimated UV-C ED50: {isolate}, {plate}: {ed50} ± {ed50_SE} J/m^2")
         # add the ED50 to tracking spreadsheet
